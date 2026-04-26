@@ -39,6 +39,7 @@ import { DialogMcp } from "@tui/component/dialog-mcp"
 import { DialogStatus } from "@tui/component/dialog-status"
 import { DialogThemeList } from "@tui/component/dialog-theme-list"
 import { DialogHelp } from "./ui/dialog-help"
+import { DialogMultiRootWorkspaceList } from "@tui/component/dialog-multiroot-workspace"
 import { DialogAgent } from "@tui/component/dialog-agent"
 import { DialogSessionList } from "@tui/component/dialog-session-list"
 import { DialogWorkspaceList } from "@tui/component/dialog-workspace-list"
@@ -408,6 +409,7 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
     toast,
     renderer,
     attention,
+    project,
   })
   const [ready, setReady] = createSignal(false)
   TuiPluginRuntime.init({
@@ -616,6 +618,16 @@ function App(props: { onSnapshot?: () => Promise<string[]> }) {
         slashName: "workspaces",
         run: () => {
           dialog.replace(() => <DialogWorkspaceList />)
+        },
+      },
+      {
+        name: "workspace.multiroot.list",
+        title: "Manage multi-root workspaces",
+        category: "Workspace",
+        slashName: "workspace",
+        slashAliases: ["ws"],
+        run: () => {
+          dialog.replace(() => <DialogMultiRootWorkspaceList />)
         },
       },
       ...Array.from({ length: 9 }, (_, i) => ({

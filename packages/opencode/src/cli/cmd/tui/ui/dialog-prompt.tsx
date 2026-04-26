@@ -13,6 +13,13 @@ export type DialogPromptProps = {
   value?: string
   busy?: boolean
   busyText?: string
+  /**
+   * When true, the dialog automatically closes via `dialog.clear()` after
+   * `onConfirm` is invoked. Defaults to false to preserve the legacy behavior
+   * where callers are expected to close or replace the dialog themselves
+   * (for example to show an error state inside the same prompt).
+   */
+  autoClose?: boolean
   onConfirm?: (value: string) => void
   onCancel?: () => void
 }
@@ -24,10 +31,15 @@ export function DialogPrompt(props: DialogPromptProps) {
   const submitShortcut = useCommandShortcut("dialog.prompt.submit")
   const [textareaTarget, setTextareaTarget] = createSignal<TextareaRenderable>()
   let textarea: TextareaRenderable
+  let submitted = false
 
-  function confirm() {
+  const handleSubmit = () => {
     if (props.busy) return
-    props.onConfirm?.(textarea.plainText)
+    if (submitted) return
+    submitted = true
+    const value = textarea?.plainText ?? ""
+    props.onConfirm?.(value)
+    if (props.autoClose === true) dialog.clear()
   }
 
   useBindings(() => ({
@@ -40,7 +52,7 @@ export function DialogPrompt(props: DialogPromptProps) {
         name: "dialog.prompt.submit",
         title: "Submit dialog prompt",
         category: "Dialog",
-        run: confirm,
+        run: handleSubmit,
       },
     ],
     bindings: tuiConfig.keybinds.gather("dialog.prompt", ["dialog.prompt.submit"]),
@@ -85,6 +97,9 @@ export function DialogPrompt(props: DialogPromptProps) {
       <box gap={1}>
         {props.description}
         <textarea
+          onSubmit={() => {
+            handleSubmit()
+          }}
           height={3}
           ref={(val: TextareaRenderable) => {
             textarea = val
@@ -116,11 +131,23 @@ export function DialogPrompt(props: DialogPromptProps) {
 
 DialogPrompt.show = (dialog: DialogContext, title: string, options?: Omit<DialogPromptProps, "title">) => {
   return new Promise<string | null>((resolve) => {
+    let resolved = false
+    const settle = (value: string | null) => {
+      if (resolved) return
+      resolved = true
+      resolve(value)
+    }
     dialog.replace(
       () => (
-        <DialogPrompt title={title} {...options} onConfirm={(value) => resolve(value)} onCancel={() => resolve(null)} />
+        <DialogPrompt
+          title={title}
+          autoClose
+          {...options}
+          onConfirm={(value) => settle(value)}
+          onCancel={() => settle(null)}
+        />
       ),
-      () => resolve(null),
+      () => settle(null),
     )
   })
 }

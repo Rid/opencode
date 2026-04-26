@@ -1092,6 +1092,7 @@ export function Prompt(props: PromptProps) {
           id: selectedModel.modelID,
           variant,
         },
+        multiRootWorkspaceID: project.multiRootWorkspace.current(),
       })
 
       if (res.error) {

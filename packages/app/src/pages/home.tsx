@@ -32,6 +32,7 @@ import { sessionPermissionRequest } from "@/pages/session/composer/session-reque
 import { ServerHealthIndicator } from "@/components/server/server-row"
 import { useServers } from "@/context/servers"
 import { useSettings } from "@/context/settings"
+import { useWorkspace } from "@/context/workspace"
 
 const HOME_SESSION_LIMIT = 15
 const HOME_ROW =
@@ -687,6 +688,7 @@ function LegacyHome() {
   const servers = useServers()
   const server = useServer()
   const language = useLanguage()
+  const workspace = useWorkspace()
   const homedir = createMemo(() => sync.data.path.home)
   const recent = createMemo(() => {
     return sync.data.project
@@ -694,6 +696,8 @@ function LegacyHome() {
       .sort((a, b) => (b.time.updated ?? b.time.created) - (a.time.updated ?? a.time.created))
       .slice(0, 5)
   })
+
+  const recentWorkspaces = createMemo(() => workspace.workspaces.list().slice(0, 5))
 
   const serverDotClass = createMemo(() => {
     const healthy = servers.health[server.key]?.healthy
@@ -799,6 +803,30 @@ function LegacyHome() {
           </div>
         </Match>
       </Switch>
+      <Show when={workspace.workspaces.list().length > 0}>
+        <div class="mt-8 w-full flex flex-col gap-4">
+          <div class="flex gap-2 items-center justify-between pl-3">
+            <div class="text-14-medium text-text-strong">{language.t("home.recentWorkspaces")}</div>
+          </div>
+          <ul class="flex flex-col gap-2">
+            <For each={recentWorkspaces()}>
+              {(w) => (
+                <Button
+                  size="large"
+                  variant="ghost"
+                  class="text-14-mono text-left justify-between px-3"
+                  onClick={() => workspace.workspaces.open(w.id)}
+                >
+                  {w.name}
+                  <div class="text-14-regular text-text-weak">
+                    {language.t("dialog.workspace.folders", { count: w.folders.length })}
+                  </div>
+                </Button>
+              )}
+            </For>
+          </ul>
+        </div>
+      </Show>
     </div>
   )
 }

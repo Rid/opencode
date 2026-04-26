@@ -305,6 +305,10 @@ export const Info = Schema.Struct({
       policies: Schema.optional(Schema.mutable(Schema.Array(ConfigExperimental.Policy))).annotate({
         description: "Policy statements applied to supported resources, such as provider access",
       }),
+      lsp_multi_root: Schema.optional(Schema.Boolean).annotate({
+        description:
+          "Pass all multi-root workspace folders to language servers via the LSP `workspaceFolders` initialize payload. Defaults to `true`. Set to `false` to restore the single-root behavior when a server misbehaves with extra folders.",
+      }),
     }),
   ),
 }).annotate({ identifier: "Config" })

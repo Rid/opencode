@@ -31,6 +31,7 @@ import { InstanceState } from "@/effect/instance-state"
 import { Snapshot } from "@/snapshot"
 import { ProjectID } from "../project/schema"
 import { WorkspaceID } from "../control-plane/schema"
+import { MultiRootWorkspaceID } from "../workspace/schema"
 import { SessionID, MessageID, PartID } from "./schema"
 import { ModelID, ProviderID } from "@/provider/schema"
 
@@ -75,6 +76,7 @@ export function fromRow(row: SessionRow): Info {
     slug: row.slug,
     projectID: row.project_id,
     workspaceID: row.workspace_id ?? undefined,
+    multiRootWorkspaceID: row.multi_root_workspace_id ?? undefined,
     directory: row.directory,
     path: row.path ?? undefined,
     parentID: row.parent_id ?? undefined,
@@ -117,6 +119,7 @@ export function toRow(info: Info) {
     id: info.id,
     project_id: info.projectID,
     workspace_id: info.workspaceID,
+    multi_root_workspace_id: info.multiRootWorkspaceID,
     parent_id: info.parentID,
     slug: info.slug,
     directory: info.directory,
@@ -214,6 +217,7 @@ export const Info = Schema.Struct({
   slug: Schema.String,
   projectID: ProjectID,
   workspaceID: optionalOmitUndefined(WorkspaceID),
+  multiRootWorkspaceID: optionalOmitUndefined(MultiRootWorkspaceID),
   directory: Schema.String,
   path: optionalOmitUndefined(Schema.String),
   parentID: optionalOmitUndefined(SessionID),
@@ -254,6 +258,7 @@ export const CreateInput = Schema.optional(
     metadata: Schema.optional(Metadata),
     permission: Schema.optional(Permission.Ruleset),
     workspaceID: Schema.optional(WorkspaceID),
+    multiRootWorkspaceID: Schema.optional(MultiRootWorkspaceID),
   }),
 )
 export type CreateInput = Types.DeepMutable<Schema.Schema.Type<typeof CreateInput>>
@@ -292,6 +297,7 @@ export type ListInput = {
   scope?: "project"
   path?: string
   workspaceID?: WorkspaceID
+  multiRootWorkspaceID?: MultiRootWorkspaceID
   roots?: boolean
   start?: number
   search?: string
@@ -319,6 +325,7 @@ const UpdatedInfo = Schema.Struct({
   slug: Schema.optional(Schema.NullOr(Schema.String)),
   projectID: Schema.optional(Schema.NullOr(ProjectID)),
   workspaceID: Schema.optional(Schema.NullOr(WorkspaceID)),
+  multiRootWorkspaceID: Schema.optional(Schema.NullOr(MultiRootWorkspaceID)),
   directory: Schema.optional(Schema.NullOr(Schema.String)),
   path: Schema.optional(Schema.NullOr(Schema.String)),
   parentID: Schema.optional(Schema.NullOr(SessionID)),
@@ -469,6 +476,7 @@ export interface Interface {
     metadata?: typeof Metadata.Type
     permission?: Permission.Ruleset
     workspaceID?: WorkspaceID
+    multiRootWorkspaceID?: MultiRootWorkspaceID
   }) => Effect.Effect<Info>
   readonly fork: (input: { sessionID: SessionID; messageID?: MessageID }) => Effect.Effect<Info, NotFound>
   readonly touch: (sessionID: SessionID) => Effect.Effect<void>
@@ -540,6 +548,7 @@ export const layer: Layer.Layer<
       model?: Schema.Schema.Type<typeof Model>
       parentID?: SessionID
       workspaceID?: WorkspaceID
+      multiRootWorkspaceID?: MultiRootWorkspaceID
       directory: string
       path?: string
       metadata?: typeof Metadata.Type
@@ -554,6 +563,7 @@ export const layer: Layer.Layer<
         directory: input.directory,
         path: input.path,
         workspaceID: input.workspaceID,
+        multiRootWorkspaceID: input.multiRootWorkspaceID,
         parentID: input.parentID,
         title: input.title ?? createDefaultTitle(!!input.parentID),
         agent: input.agent,
@@ -677,9 +687,11 @@ export const layer: Layer.Layer<
       metadata?: typeof Metadata.Type
       permission?: Permission.Ruleset
       workspaceID?: WorkspaceID
+      multiRootWorkspaceID?: MultiRootWorkspaceID
     }) {
       const ctx = yield* InstanceState.context
       const workspace = yield* InstanceState.workspaceID
+      const multiRoot = yield* InstanceState.multiRootWorkspaceID
       return yield* createNext({
         parentID: input?.parentID,
         directory: ctx.directory,
@@ -690,6 +702,7 @@ export const layer: Layer.Layer<
         metadata: input?.metadata,
         permission: input?.permission,
         workspaceID: input?.workspaceID ?? workspace,
+        multiRootWorkspaceID: input?.multiRootWorkspaceID ?? multiRoot,
       })
     })
 
@@ -701,6 +714,7 @@ export const layer: Layer.Layer<
         directory: ctx.directory,
         path: sessionPath(ctx.worktree, ctx.directory),
         workspaceID: original.workspaceID,
+        multiRootWorkspaceID: original.multiRootWorkspaceID,
         title,
         metadata: structuredClone(original.metadata),
       })
@@ -922,6 +936,9 @@ function* listByProject(
   if (input.workspaceID) {
     conditions.push(eq(SessionTable.workspace_id, input.workspaceID))
   }
+  if (input.multiRootWorkspaceID) {
+    conditions.push(eq(SessionTable.multi_root_workspace_id, input.multiRootWorkspaceID))
+  }
   if (input.path !== undefined) {
     if (input.path) {
       const conds = [eq(SessionTable.path, input.path), like(SessionTable.path, `${input.path}/%`)]
@@ -965,6 +982,7 @@ function* listByProject(
 
 export function* listGlobal(input?: {
   directory?: string
+  multiRootWorkspaceID?: MultiRootWorkspaceID
   roots?: boolean
   start?: number
   cursor?: number
@@ -976,6 +994,9 @@ export function* listGlobal(input?: {
 
   if (input?.directory) {
     conditions.push(eq(SessionTable.directory, input.directory))
+  }
+  if (input?.multiRootWorkspaceID) {
+    conditions.push(eq(SessionTable.multi_root_workspace_id, input.multiRootWorkspaceID))
   }
   if (input?.roots) {
     conditions.push(isNull(SessionTable.parent_id))

@@ -10,7 +10,7 @@ import { Process } from "@/util/process"
 import { spawn as lspspawn } from "./launch"
 import { Effect, Layer, Context, Schema } from "effect"
 import { InstanceState } from "@/effect/instance-state"
-import { containsPath } from "@/project/instance-context"
+import { AppFileSystem } from "@opencode-ai/core/filesystem"
 import { NonNegativeInt } from "@opencode-ai/core/schema"
 import { RuntimeFlags } from "@/effect/runtime-flags"
 
@@ -155,6 +155,7 @@ export const layer = Layer.effect(
           log.info("all LSPs are disabled")
         } else {
           for (const server of Object.values(LSPServer)) {
+            if (typeof server !== "object" || server === null || !("id" in server)) continue
             servers[server.id] = server
           }
 
@@ -210,7 +211,12 @@ export const layer = Layer.effect(
 
     const getClients = Effect.fnUntraced(function* (file: string) {
       const ctx = yield* InstanceState.context
-      if (!containsPath(file, ctx)) return [] as LSPClient.Info[]
+      const cfg = yield* config.get()
+      const multiRootEnabled = cfg.experimental?.lsp_multi_root !== false
+      const allowedRoots = [...ctx.roots, ctx.worktree].filter((r) => r && r !== "/")
+      if (!allowedRoots.some((r) => AppFileSystem.contains(r, file))) {
+        return [] as LSPClient.Info[]
+      }
       const s = yield* InstanceState.get(state)
       return yield* Effect.promise(async () => {
         const extension = path.parse(file).ext || file
@@ -232,12 +238,16 @@ export const layer = Layer.effect(
           if (!handle) return undefined
           log.info("spawned lsp server", { serverID: server.id, root })
 
+          // Share cross-root awareness with compliant servers while still
+          // spawning one process per detected root (hybrid strategy).
+          const extraRoots = multiRootEnabled ? ctx.roots.filter((r) => r !== root) : []
           const client = await LSPClient.create({
             serverID: server.id,
             server: handle,
             root,
             directory: ctx.directory,
             instance: ctx,
+            extraRoots,
           }).catch(async (err) => {
             s.broken.add(key)
             await Process.stop(handle.process)
