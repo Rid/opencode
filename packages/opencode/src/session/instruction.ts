@@ -129,6 +129,17 @@ export const layer: Layer.Layer<
             break
           }
         }
+
+        for (const root of ctx.roots) {
+          if (root === ctx.directory) continue
+          for (const file of instructionFiles) {
+            const matches = yield* fs.findUp(file, root, root).pipe(Effect.catch(() => Effect.succeed([])))
+            if (matches.length > 0) {
+              matches.forEach((item) => paths.add(path.resolve(item)))
+              break
+            }
+          }
+        }
       }
 
       if (config.instructions) {

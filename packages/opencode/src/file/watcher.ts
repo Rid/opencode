@@ -123,9 +123,9 @@ export const layer = Layer.effect(
           const cfgIgnores = cfg.watcher?.ignore ?? []
 
           if (yield* Flag.OPENCODE_EXPERIMENTAL_FILEWATCHER) {
-            yield* Effect.forkScoped(
-              subscribe(ctx.directory, [...FileIgnore.PATTERNS, ...cfgIgnores, ...protecteds(ctx.directory)]),
-            )
+            for (const root of ctx.roots) {
+              yield* Effect.forkScoped(subscribe(root, [...FileIgnore.PATTERNS, ...cfgIgnores, ...protecteds(root)]))
+            }
           }
 
           if (ctx.project.vcs === "git") {
