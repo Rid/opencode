@@ -3,15 +3,16 @@ import { base64Encode } from "@opencode-ai/core/util/encode"
 import { Collapsible } from "@opencode-ai/ui/collapsible"
 import { Icon } from "@opencode-ai/ui/icon"
 import { Tooltip } from "@opencode-ai/ui/tooltip"
-import { useQuery } from "@tanstack/solid-query"
-import { useGlobalSync, loadSessionsQuery } from "@/context/global-sync"
-import { useGlobalSDK } from "@/context/global-sdk"
+import { useIsFetching } from "@tanstack/solid-query"
+import { useQueryOptions, useServerSync } from "@/context/server-sync"
+import { useServerSDK } from "@/context/server-sdk"
 import { useLanguage } from "@/context/language"
 import { useLayout } from "@/context/layout"
 import { useWorkspace } from "@/context/workspace"
 import { NewSessionItem, SessionItem, SessionSkeleton } from "./sidebar-items"
 import { sortedRootSessions } from "./helpers"
 import type { Session } from "@opencode-ai/sdk/v2/client"
+import { pathKey } from "@/utils/path-key"
 
 const FolderSessionList = (props: {
   directory: string
@@ -19,25 +20,26 @@ const FolderSessionList = (props: {
   clearHoverProjectSoon: () => void
   prefetchSession: (session: Session, priority?: "high" | "low") => void
 }): JSX.Element => {
-  const globalSync = useGlobalSync()
-  const globalSDK = useGlobalSDK()
+  const serverSync = useServerSync()
+  const serverSDK = useServerSDK()
+  const queryOptions = useQueryOptions()
   const language = useLanguage()
   const layout = useLayout()
-  const [store, setStore] = globalSync.child(props.directory)
+  const [store, setStore] = serverSync.child(props.directory)
   const sessions = createMemo(() => sortedRootSessions(store, props.sortNow()))
   const count = createMemo(() => sessions()?.length ?? 0)
-  const query = useQuery(() => ({ ...loadSessionsQuery(props.directory) }))
+  const fetching = useIsFetching(() => queryOptions.sessions(pathKey(props.directory)))
   const hasMore = createMemo(() => store.sessionTotal > count())
-  const loading = () => query.isLoading && count() === 0
+  const loading = () => fetching() > 0 && count() === 0
   const slug = () => base64Encode(props.directory)
 
   const loadMore = async () => {
-    setStore("limit", (limit) => (limit ?? 0) + 5)
-    await globalSync.project.loadSessions(props.directory)
+    setStore("limit", (limit: number) => (limit ?? 0) + 5)
+    await serverSync.project.loadSessions(props.directory)
   }
 
   const archiveSession = async (session: Session) => {
-    await globalSDK.client.session.update({
+    await serverSDK.client.session.update({
       directory: props.directory,
       sessionID: session.id,
       time: { archived: Date.now() },

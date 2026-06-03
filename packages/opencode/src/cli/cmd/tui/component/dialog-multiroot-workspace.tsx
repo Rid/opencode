@@ -9,7 +9,6 @@ import { useRoute } from "@tui/context/route"
 import { createMemo, createResource, createSignal } from "solid-js"
 import { useSDK } from "../context/sdk"
 import { useToast } from "../ui/toast"
-import { useKeybind } from "../context/keybind"
 import { useTheme } from "../context/theme"
 import { useProject } from "../context/project"
 import { errorMessage } from "@/util/error"
@@ -52,7 +51,6 @@ export function DialogMultiRootWorkspaceList() {
   const route = useRoute()
   const sdk = useSDK()
   const toast = useToast()
-  const keybind = useKeybind()
   const { theme } = useTheme()
   const project = useProject()
   const [toDelete, setToDelete] = createSignal<string>()
@@ -68,8 +66,7 @@ export function DialogMultiRootWorkspaceList() {
     }
   })
 
-  const deleteKey = () => keybind.all.session_delete?.[0]
-  const deleteLabel = () => `Press ${keybind.print("session_delete")} again to confirm`
+  const deleteLabel = () => "Select delete again to confirm"
 
   const reopenList = () => dialog.replace(() => <DialogMultiRootWorkspaceList />)
 
@@ -240,9 +237,9 @@ export function DialogMultiRootWorkspaceList() {
         setToDelete(undefined)
         openWorkspace(ws)
       }}
-      keybind={[
+      actions={[
         {
-          keybind: deleteKey(),
+          command: "session.delete",
           title: "delete",
           onTrigger: (option) => {
             if (option.value === NEW_WORKSPACE_VALUE) return
@@ -290,14 +287,12 @@ export function DialogMultiRootWorkspaceFolders(props: { workspace: Workspace })
   const route = useRoute()
   const sdk = useSDK()
   const toast = useToast()
-  const keybind = useKeybind()
   const { theme } = useTheme()
   const project = useProject()
   const [workspace, setWorkspace] = createSignal<Workspace>(props.workspace)
   const [toDelete, setToDelete] = createSignal<string>()
 
-  const deleteKey = () => keybind.all.session_delete?.[0]
-  const deleteLabel = () => `Press ${keybind.print("session_delete")} again to confirm`
+  const deleteLabel = () => "Select remove folder again to confirm"
 
   const reopenList = () => dialog.replace(() => <DialogMultiRootWorkspaceList />)
   const reopenFolders = (ws: Workspace) => dialog.replace(() => <DialogMultiRootWorkspaceFolders workspace={ws} />)
@@ -467,9 +462,9 @@ export function DialogMultiRootWorkspaceFolders(props: { workspace: Workspace })
         }
         void openFolder(option.value)
       }}
-      keybind={[
+      actions={[
         {
-          keybind: deleteKey(),
+          command: "session.delete",
           title: "remove folder",
           onTrigger: (option) => {
             if (option.value === BACK_VALUE || option.value === ADD_FOLDER_VALUE) return

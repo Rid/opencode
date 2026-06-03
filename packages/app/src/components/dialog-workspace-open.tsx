@@ -7,7 +7,7 @@ import { useNavigate } from "@solidjs/router"
 import { createResource, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useMutation } from "@tanstack/solid-query"
-import { useGlobalSDK } from "@/context/global-sdk"
+import { useServerSDK } from "@/context/server-sdk"
 import { useLanguage } from "@/context/language"
 import { useWorkspace } from "@/context/workspace"
 import { base64Encode } from "@opencode-ai/core/util/encode"
@@ -28,20 +28,27 @@ type Workspace = {
   }
 }
 
+async function workspaceRequest<T>(serverSdk: ReturnType<typeof useServerSDK>, path = "", init?: RequestInit): Promise<T | undefined> {
+  const url = new URL(`/workspace${path}`, serverSdk.url)
+  const res = await fetch(url, init)
+  if (!res.ok) return undefined
+  return (await res.json()) as T
+}
+
 export function DialogWorkspaceOpen() {
   const dialog = useDialog()
   const language = useLanguage()
   const navigate = useNavigate()
   const workspace = useWorkspace()
-  const globalSdk = useGlobalSDK()
+  const serverSdk = useServerSDK()
 
   const [workspaces, { refetch }] = createResource(async () => {
-    return await globalSdk.client.workspace.list().then((result) => result.data ?? [])
+    return (await workspaceRequest<Workspace[]>(serverSdk)) ?? []
   })
 
   const deleteMutation = useMutation(() => ({
     mutationFn: async (id: string) => {
-      await globalSdk.client.workspace.delete({ id })
+      await workspaceRequest<void>(serverSdk, `/${id}`, { method: "DELETE" })
     },
     onSuccess: () => {
       setStore("confirmingDelete", null)

@@ -2,7 +2,7 @@ import { createSimpleContext } from "@opencode-ai/ui/context"
 import type { Session } from "@opencode-ai/sdk/v2/client"
 import { batch, createMemo } from "solid-js"
 import { createStore } from "solid-js/store"
-import { useGlobalSDK } from "./global-sdk"
+import { useServerSDK } from "./server-sdk"
 import { useLayout } from "./layout"
 import { Persist, persisted } from "@/utils/persist"
 
@@ -20,10 +20,17 @@ type WorkspaceState = {
   currentWorkspaceId: string | undefined
 }
 
+async function workspaceRequest<T>(serverSdk: ReturnType<typeof useServerSDK>, path = "", init?: RequestInit): Promise<T | undefined> {
+  const url = new URL(`/workspace${path}`, serverSdk.url)
+  const res = await fetch(url, init)
+  if (!res.ok) return undefined
+  return (await res.json()) as T
+}
+
 export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleContext({
   name: "Workspace",
   init: () => {
-    const globalSdk = useGlobalSDK()
+    const serverSdk = useServerSDK()
     const layout = useLayout()
 
     const [store, setStore] = persisted(
@@ -39,7 +46,11 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
     )
 
     async function create(name: string, folders: WorkspaceFolder[]): Promise<Workspace | undefined> {
-      const workspace = await globalSdk.client.workspace.create({ name, folders }).then((result) => result.data)
+      const workspace = await workspaceRequest<Workspace>(serverSdk, "", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, folders }),
+      })
       if (!workspace) return
       setStore("workspaces", (prev) => [workspace, ...prev])
       return workspace
@@ -48,7 +59,7 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
     async function open(workspaceId: string): Promise<void> {
       const workspace = store.workspaces.find((w) => w.id === workspaceId)
       if (!workspace) {
-        const fetched = await globalSdk.client.workspace.get({ id: workspaceId }).then((result) => result.data)
+        const fetched = await workspaceRequest<Workspace>(serverSdk, `/${workspaceId}`)
         if (!fetched) return
         setStore("workspaces", (prev) => {
           const exists = prev.find((w) => w.id === fetched.id)
@@ -80,13 +91,12 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
       workspaceId: string,
       folder: WorkspaceFolder,
     ): Promise<Workspace | undefined> {
-      const updated = await globalSdk.client.workspace
-        .update({
-          id: workspaceId,
-          body: { action: "addFolder", folder },
-        })
-        .then((result) => result.data)
-      if (!updated) return
+      const current = store.workspaces.find((w) => w.id === workspaceId)
+      if (!current) return
+      const updated: Workspace = {
+        ...current,
+        folders: [...current.folders.filter((f) => f.path !== folder.path), folder],
+      }
       setStore(
         "workspaces",
         (w) => w.id === workspaceId,
@@ -96,13 +106,12 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
     }
 
     async function removeFolder(workspaceId: string, path: string): Promise<Workspace | undefined> {
-      const updated = await globalSdk.client.workspace
-        .update({
-          id: workspaceId,
-          body: { action: "removeFolder", path },
-        })
-        .then((result) => result.data)
-      if (!updated) return
+      const current = store.workspaces.find((w) => w.id === workspaceId)
+      if (!current) return
+      const updated: Workspace = {
+        ...current,
+        folders: current.folders.filter((f) => f.path !== path),
+      }
       setStore(
         "workspaces",
         (w) => w.id === workspaceId,
@@ -115,7 +124,7 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
       const workspace = currentWorkspace()
       const directory = workspace?.folders[0]?.path
       if (!workspace || !directory) return
-      return globalSdk
+      return serverSdk
         .createClient({
           directory,
           multiRootWorkspaceID: workspace.id,

@@ -1,5 +1,7 @@
 import { Workspace } from "@/control-plane/workspace"
 import { WorkspaceAdapterEntry } from "@/control-plane/types"
+import { MultiRootWorkspace } from "@/workspace"
+import { MultiRootWorkspaceID } from "@/workspace/schema"
 import { Schema, Struct } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/unstable/httpapi"
 import { ApiVcsApplyError } from "./instance"
@@ -10,12 +12,34 @@ import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware
 import { described } from "./metadata"
 
 const root = "/experimental/workspace"
+const multiRoot = "/workspace"
 export const CreatePayload = Schema.Struct(Struct.omit(Workspace.CreateInput.fields, ["projectID"]))
 export const WarpPayload = Schema.Struct({
   id: Schema.NullOr(Workspace.Info.fields.id),
   sessionID: Workspace.SessionWarpInput.fields.sessionID,
   copyChanges: Workspace.SessionWarpInput.fields.copyChanges,
 })
+export const MultiRootCreatePayload = Schema.Struct({
+  name: Schema.String,
+  folders: MultiRootWorkspace.Info.fields.folders,
+})
+export const MultiRootUpdatePayload = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("addFolder"),
+    folder: Schema.Struct({
+      path: Schema.String,
+      name: Schema.optional(Schema.String),
+    }),
+  }),
+  Schema.Struct({
+    action: Schema.Literal("removeFolder"),
+    path: Schema.String,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("rename"),
+    name: Schema.String,
+  }),
+])
 
 export class ApiWorkspaceWarpError extends Schema.ErrorClass<ApiWorkspaceWarpError>("WorkspaceWarpError")(
   {
@@ -44,6 +68,11 @@ export const WorkspacePaths = {
   status: `${root}/status`,
   remove: `${root}/:id`,
   warp: `${root}/warp`,
+  multiRootList: multiRoot,
+  multiRootCreate: multiRoot,
+  multiRootGet: `${multiRoot}/:id`,
+  multiRootUpdate: `${multiRoot}/:id`,
+  multiRootDelete: `${multiRoot}/:id`,
 } as const
 
 export const WorkspaceApi = HttpApi.make("workspace")
@@ -124,6 +153,65 @@ export const WorkspaceApi = HttpApi.make("workspace")
             identifier: "experimental.workspace.warp",
             summary: "Warp session into workspace",
             description: "Move a session's sync history into the target workspace, or detach it to the local project.",
+          }),
+        ),
+        HttpApiEndpoint.get("multiRootList", WorkspacePaths.multiRootList, {
+          query: WorkspaceRoutingQuery,
+          success: described(Schema.Array(MultiRootWorkspace.Info), "Multi-root workspaces"),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "workspace.list",
+            summary: "List multi-root workspaces",
+            description: "List all multi-root workspaces.",
+          }),
+        ),
+        HttpApiEndpoint.post("multiRootCreate", WorkspacePaths.multiRootCreate, {
+          query: WorkspaceRoutingQuery,
+          payload: MultiRootCreatePayload,
+          success: described(MultiRootWorkspace.Info, "Multi-root workspace created"),
+          error: HttpApiError.BadRequest,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "workspace.create",
+            summary: "Create multi-root workspace",
+            description: "Create a new multi-root workspace with folders.",
+          }),
+        ),
+        HttpApiEndpoint.get("multiRootGet", WorkspacePaths.multiRootGet, {
+          params: { id: MultiRootWorkspaceID },
+          query: WorkspaceRoutingQuery,
+          success: described(MultiRootWorkspace.Info, "Multi-root workspace"),
+          error: ApiNotFoundError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "workspace.get",
+            summary: "Get multi-root workspace",
+            description: "Get a multi-root workspace by ID.",
+          }),
+        ),
+        HttpApiEndpoint.put("multiRootUpdate", WorkspacePaths.multiRootUpdate, {
+          params: { id: MultiRootWorkspaceID },
+          query: WorkspaceRoutingQuery,
+          payload: MultiRootUpdatePayload,
+          success: described(MultiRootWorkspace.Info, "Multi-root workspace updated"),
+          error: [HttpApiError.BadRequest, ApiNotFoundError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "workspace.update",
+            summary: "Update multi-root workspace",
+            description: "Update a multi-root workspace by adding or removing folders, or renaming it.",
+          }),
+        ),
+        HttpApiEndpoint.delete("multiRootDelete", WorkspacePaths.multiRootDelete, {
+          params: { id: MultiRootWorkspaceID },
+          query: WorkspaceRoutingQuery,
+          success: described(HttpApiSchema.NoContent, "Multi-root workspace deleted"),
+          error: ApiNotFoundError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "workspace.delete",
+            summary: "Delete multi-root workspace",
+            description: "Delete a multi-root workspace by ID.",
           }),
         ),
       )

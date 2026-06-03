@@ -692,6 +692,7 @@ export const layer: Layer.Layer<
       const ctx = yield* InstanceState.context
       const workspace = yield* InstanceState.workspaceID
       const multiRoot = yield* InstanceState.multiRootWorkspaceID
+      const multiRootWorkspaceID = input?.multiRootWorkspaceID ?? (multiRoot ? MultiRootWorkspaceID.make(multiRoot) : undefined)
       return yield* createNext({
         parentID: input?.parentID,
         directory: ctx.directory,
@@ -702,7 +703,7 @@ export const layer: Layer.Layer<
         metadata: input?.metadata,
         permission: input?.permission,
         workspaceID: input?.workspaceID ?? workspace,
-        multiRootWorkspaceID: input?.multiRootWorkspaceID ?? multiRoot,
+        multiRootWorkspaceID,
       })
     })
 

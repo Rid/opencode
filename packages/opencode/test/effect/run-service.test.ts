@@ -78,6 +78,7 @@ it.live("makeRuntime inherits InstanceRef from the current fiber", () =>
     Effect.provideService(InstanceRef, {
       directory: testDirectory,
       worktree: testDirectory,
+      roots: [testDirectory],
       project: {
         id: ProjectID.global,
         worktree: testDirectory,
